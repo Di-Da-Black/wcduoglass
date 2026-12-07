@@ -1,0 +1,52 @@
+name: Build WCDuoGlass IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 查看可用 Xcode
+        run: ls -d /Applications/Xcode*.app || true
+
+      - name: 选中最新 Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成工程
+        run: xcodegen generate
+
+      - name: 编译（不签名）
+        run: |
+          xcodebuild -project WCDuoGlass.xcodeproj \
+            -target WCDuoGlass \
+            -sdk iphoneos \
+            -configuration Release \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: 打包成 ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/WCDuoGlass.app Payload/
+          zip -qry WCDuoGlass-unsigned.ipa Payload
+          ls -lh WCDuoGlass-unsigned.ipa
+
+      - name: 上传 ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: WCDuoGlass-unsigned-ipa
+          path: WCDuoGlass-unsigned.ipa
+          if-no-files-found: error
